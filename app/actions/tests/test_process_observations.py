@@ -187,3 +187,53 @@ async def test_process_observations_action_is_thread_safe(
     # Check that the file status is updated
     assert await in_memory_state_manager.group_get(IN_PROGRESS_FILES) == set()
     assert await in_memory_state_manager.group_get(PROCESSED_FILES) == {mock_data_file_name}
+
+
+@pytest.mark.parametrize("configured, expected", [(None, None), ("", None), ("  ", None), (" elephant ", "elephant")])
+def test_pull_config_subject_type_blank_is_empty(configured, expected):
+    from app.actions.configurations import PullObservationsConfig
+
+    data = {"data_endpoint": "http://ats-url.org/data", "transmissions_endpoint": "http://ats-url.org/tx"}
+    if configured is not None:
+        data["subject_type"] = configured
+
+    assert PullObservationsConfig.parse_obj(data).subject_type == expected
+
+
+@pytest.mark.parametrize("configured, expected", [("elephant", {"elephant"}), (None, {None})])
+@pytest.mark.asyncio
+async def test_process_observations_sends_the_configured_subject_type(
+        mocker, mock_gundi_client_v2, mock_state_manager, mock_file_storage, mock_ats_client,
+        mock_get_gundi_api_key, mock_gundi_sensors_client_class, ats_integration_v2,
+        mock_publish_event, mock_gundi_client_v2_class, mock_aiofiles, mock_config_manager_ats,
+        configured, expected
+):
+    mocker.patch("app.services.action_runner._portal", mock_gundi_client_v2)
+    mocker.patch("app.services.activity_logger.publish_event", mock_publish_event)
+    mocker.patch("app.services.action_runner.publish_event", mock_publish_event)
+    mocker.patch("app.services.action_runner.config_manager", mock_config_manager_ats)
+    mocker.patch("app.actions.handlers.state_manager", mock_state_manager)
+    mocker.patch("app.actions.handlers.aiofiles", mock_aiofiles)
+    mocker.patch("app.actions.handlers.file_storage", mock_file_storage)
+    mocker.patch("app.actions.handlers.ats_client", mock_ats_client)
+    mocker.patch("app.services.gundi.GundiClient", mock_gundi_client_v2_class)
+    mocker.patch("app.services.gundi.GundiDataSenderClient", mock_gundi_sensors_client_class)
+    mocker.patch("app.services.gundi._get_gundi_api_key", mock_get_gundi_api_key)
+    pull_config = ats_integration_v2.get_action_config("pull_observations")
+    if configured:
+        pull_config.data["subject_type"] = configured
+
+    await execute_action(integration_id=str(ats_integration_v2.id), action_id="process_observations")
+
+    post_observations = mock_gundi_sensors_client_class.return_value.post_observations
+    observations = [o for call in post_observations.call_args_list for o in call.kwargs["data"]]
+    assert observations
+    assert {o.get("subject_type") for o in observations} == expected
+
+
+def test_type_description_defaults_to_the_portal_text():
+    from app import settings
+
+    assert settings.INTEGRATION_TYPE_DESCRIPTION == (
+        "Animal locations from ATS GPS, satellite and VHF collars, about every 10 minutes."
+    )

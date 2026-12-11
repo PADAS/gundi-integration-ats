@@ -71,7 +71,7 @@ async def get_file_status(file_name):
     return {}
 
 
-async def filter_and_transform(serial_num, vehicles, gmt_offset, integration_id, action_id):
+async def filter_and_transform(serial_num, vehicles, gmt_offset, integration_id, action_id, subject_type=None):
     transformed_data = []
     main_data = ["ats_serial_num", "date_year_and_julian", "latitude", "longitude"]
 
@@ -110,6 +110,8 @@ async def filter_and_transform(serial_num, vehicles, gmt_offset, integration_id,
                 if key not in main_data and value is not None
             }
         }
+        if subject_type:
+            data["subject_type"] = subject_type
         transformed_data.append(data)
 
     return transformed_data
@@ -291,6 +293,7 @@ async def process_data_file(file_name, integration, process_config):
 
     # Extract GMT offsets from transmissions (if possible)
     gmt_offsets = extract_gmt_offsets(transmissions, integration.id)
+    subject_type = get_pull_config(integration).subject_type
     logger.info(f"-- Integration ID: {str(integration.id)}, GMT offsets: {gmt_offsets} --")
 
     logger.info(f"Processing data points from file {file_name}...")
@@ -320,7 +323,8 @@ async def process_data_file(file_name, integration, process_config):
             data_points,
             gmt_offsets.get(serial_num, 0),
             str(integration.id),
-            "pull_observations"
+            "pull_observations",
+            subject_type=subject_type,
         )
 
         if transformed_data:
