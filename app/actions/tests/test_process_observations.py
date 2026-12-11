@@ -231,6 +231,42 @@ async def test_process_observations_sends_the_configured_subject_type(
     assert {o.get("subject_type") for o in observations} == expected
 
 
+@pytest.mark.asyncio
+async def test_process_observations_without_pull_config_sends_no_subject_type(
+        mocker, mock_gundi_client_v2, mock_state_manager, mock_file_storage, mock_ats_client,
+        mock_get_gundi_api_key, mock_gundi_sensors_client_class, ats_integration_v2,
+        mock_data_file_name, mock_publish_event, mock_gundi_client_v2_class, mock_aiofiles,
+        mock_config_manager_ats
+):
+    mocker.patch("app.services.action_runner._portal", mock_gundi_client_v2)
+    mocker.patch("app.services.activity_logger.publish_event", mock_publish_event)
+    mocker.patch("app.services.action_runner.publish_event", mock_publish_event)
+    mocker.patch("app.services.action_runner.config_manager", mock_config_manager_ats)
+    mocker.patch("app.actions.handlers.state_manager", mock_state_manager)
+    mocker.patch("app.actions.handlers.aiofiles", mock_aiofiles)
+    mocker.patch("app.actions.handlers.file_storage", mock_file_storage)
+    mocker.patch("app.actions.handlers.ats_client", mock_ats_client)
+    mocker.patch("app.services.gundi.GundiClient", mock_gundi_client_v2_class)
+    mocker.patch("app.services.gundi.GundiDataSenderClient", mock_gundi_sensors_client_class)
+    mocker.patch("app.services.gundi._get_gundi_api_key", mock_get_gundi_api_key)
+    ats_integration_v2.configurations = [
+        c for c in ats_integration_v2.configurations if c.action.value != "pull_observations"
+    ]
+
+    response = await execute_action(integration_id=str(ats_integration_v2.id), action_id="process_observations")
+
+    assert response.get("observations_processed") == 3
+    post_observations = mock_gundi_sensors_client_class.return_value.post_observations
+    observations = [o for call in post_observations.call_args_list for o in call.kwargs["data"]]
+    assert observations
+    assert all("subject_type" not in o for o in observations)
+    mock_state_manager.group_move.assert_any_call(
+        from_group=IN_PROGRESS_FILES,
+        to_group=PROCESSED_FILES,
+        values=[mock_data_file_name]
+    )
+
+
 def test_type_description_defaults_to_the_portal_text():
     from app import settings
 

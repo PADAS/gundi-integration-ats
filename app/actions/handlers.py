@@ -4,6 +4,7 @@ import aiohttp
 import logging
 import aiofiles
 import httpx
+import pydantic
 from gundi_core.schemas.v2.gundi import LogLevel
 from app import settings
 from app.actions import ats_client
@@ -23,6 +24,7 @@ from app.actions.configurations import (
     ReprocessFileConfig
 )
 from app.services.action_scheduler import crontab_schedule
+from app.services.errors import ConfigurationNotFound
 
 logger = logging.getLogger(__name__)
 
@@ -231,6 +233,10 @@ async def action_pull_observations(integration, action_config: PullObservationsC
 
 async def process_data_file(file_name, integration, process_config):
     logger.info(f"Processing data file {file_name} for integration {integration}...")
+    try:
+        subject_type = get_pull_config(integration).subject_type
+    except (ConfigurationNotFound, pydantic.ValidationError):
+        subject_type = None
     # Set the file in progress for thread-safety
     moved = await state_manager.group_move(
         from_group=PENDING_FILES,
@@ -293,7 +299,6 @@ async def process_data_file(file_name, integration, process_config):
 
     # Extract GMT offsets from transmissions (if possible)
     gmt_offsets = extract_gmt_offsets(transmissions, integration.id)
-    subject_type = get_pull_config(integration).subject_type
     logger.info(f"-- Integration ID: {str(integration.id)}, GMT offsets: {gmt_offsets} --")
 
     logger.info(f"Processing data points from file {file_name}...")
