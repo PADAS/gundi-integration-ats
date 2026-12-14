@@ -281,3 +281,17 @@ def test_type_description_defaults_to_the_portal_text():
     assert settings.INTEGRATION_TYPE_DESCRIPTION == (
         "Animal locations from ATS GPS, satellite and VHF collars, about every 10 minutes."
     )
+
+
+@pytest.mark.parametrize("configured", [[], {}])
+def test_pull_config_rejects_a_subject_type_that_is_not_text(configured):
+    import pydantic
+    from app.actions.configurations import PullObservationsConfig
+
+    data = {
+        "data_endpoint": "http://ats-url.org/data",
+        "transmissions_endpoint": "http://ats-url.org/tx",
+        "subject_type": configured,
+    }
+    with pytest.raises(pydantic.ValidationError):
+        PullObservationsConfig.parse_obj(data)
