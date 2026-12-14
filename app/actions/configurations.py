@@ -2,9 +2,8 @@ from .core import AuthActionConfiguration, PullActionConfiguration, ExecutableAc
 import pydantic
 
 from enum import Enum
-from typing import Optional
 from app.services.errors import ConfigurationNotFound
-from app.services.utils import find_config_for_action, GlobalUISchemaOptions
+from app.services.utils import find_config_for_action, GlobalUISchemaOptions, OptionalStringType
 
 
 class FileStatus(Enum):
@@ -28,7 +27,7 @@ class AuthenticateConfig(AuthActionConfiguration, ExecutableActionMixin):
 class PullObservationsConfig(PullActionConfiguration):
     data_endpoint: str
     transmissions_endpoint: str
-    subject_type: Optional[str] = pydantic.Field(
+    subject_type: OptionalStringType = pydantic.Field(
         None,
         title="Subject type",
         description=(

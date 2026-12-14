@@ -200,6 +200,14 @@ def test_pull_config_subject_type_blank_is_empty(configured, expected):
     assert PullObservationsConfig.parse_obj(data).subject_type == expected
 
 
+def test_pull_config_schema_allows_empty_subject_type():
+    import json
+    from app.actions.configurations import PullObservationsConfig
+
+    schema = json.loads(PullObservationsConfig.schema_json())
+    assert schema["properties"]["subject_type"]["type"] == ["string", "null"]
+
+
 @pytest.mark.parametrize("configured, expected", [("elephant", {"elephant"}), (None, {None})])
 @pytest.mark.asyncio
 async def test_process_observations_sends_the_configured_subject_type(
