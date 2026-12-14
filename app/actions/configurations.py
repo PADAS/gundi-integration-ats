@@ -3,7 +3,7 @@ import pydantic
 
 from enum import Enum
 from app.services.errors import ConfigurationNotFound
-from app.services.utils import find_config_for_action, GlobalUISchemaOptions
+from app.services.utils import find_config_for_action, GlobalUISchemaOptions, OptionalStringType
 
 
 class FileStatus(Enum):
@@ -27,13 +27,30 @@ class AuthenticateConfig(AuthActionConfiguration, ExecutableActionMixin):
 class PullObservationsConfig(PullActionConfiguration):
     data_endpoint: str
     transmissions_endpoint: str
+    subject_type: OptionalStringType = pydantic.Field(
+        None,
+        title="Subject type",
+        description=(
+            "The EarthRanger subject type given to animals seen for the first time, for example elephant "
+            "or cape_vulture. Leave empty to keep EarthRanger's default. Animals already in EarthRanger "
+            "keep their type."
+        ),
+    )
 
     ui_global_options: GlobalUISchemaOptions = GlobalUISchemaOptions(
         order=[
             "data_endpoint",
             "transmissions_endpoint",
+            "subject_type",
         ],
     )
+
+    @pydantic.validator("subject_type", pre=True)
+    def _blank_subject_type_is_none(cls, value):
+        # Only blank text means "no subject type"; anything else is left for the type to validate.
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
 
 
 class ProcessObservationsConfig(PullActionConfiguration):

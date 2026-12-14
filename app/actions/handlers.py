@@ -4,6 +4,7 @@ import aiohttp
 import logging
 import aiofiles
 import httpx
+import pydantic
 from gundi_core.schemas.v2.gundi import LogLevel
 from app import settings
 from app.actions import ats_client
@@ -23,6 +24,7 @@ from app.actions.configurations import (
     ReprocessFileConfig
 )
 from app.services.action_scheduler import crontab_schedule
+from app.services.errors import ConfigurationNotFound
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +73,7 @@ async def get_file_status(file_name):
     return {}
 
 
-async def filter_and_transform(serial_num, vehicles, gmt_offset, integration_id, action_id):
+async def filter_and_transform(serial_num, vehicles, gmt_offset, integration_id, action_id, subject_type=None):
     transformed_data = []
     main_data = ["ats_serial_num", "date_year_and_julian", "latitude", "longitude"]
 
@@ -110,6 +112,8 @@ async def filter_and_transform(serial_num, vehicles, gmt_offset, integration_id,
                 if key not in main_data and value is not None
             }
         }
+        if subject_type:
+            data["subject_type"] = subject_type
         transformed_data.append(data)
 
     return transformed_data
@@ -229,6 +233,10 @@ async def action_pull_observations(integration, action_config: PullObservationsC
 
 async def process_data_file(file_name, integration, process_config):
     logger.info(f"Processing data file {file_name} for integration {integration}...")
+    try:
+        subject_type = get_pull_config(integration).subject_type
+    except (ConfigurationNotFound, pydantic.ValidationError):
+        subject_type = None
     # Set the file in progress for thread-safety
     moved = await state_manager.group_move(
         from_group=PENDING_FILES,
@@ -320,7 +328,8 @@ async def process_data_file(file_name, integration, process_config):
             data_points,
             gmt_offsets.get(serial_num, 0),
             str(integration.id),
-            "pull_observations"
+            "pull_observations",
+            subject_type=subject_type,
         )
 
         if transformed_data:
